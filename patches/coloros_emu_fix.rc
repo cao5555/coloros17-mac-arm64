@@ -1,0 +1,26 @@
+# Persistent emulator fixes for ColorOS 17 on Apple Silicon ARM64
+on early-init
+    setprop persist.sys.ota.bootanim_hold_ms 0
+    setprop persist.sys.sf.disable_blurs 1
+
+on boot
+    stop vendor.camera-provider-ranchu
+    stop vendor.camera-provider-ranchu.minigbm
+    stop vendor.camera-provider-2-7-google
+    stop bt_vhci_forwarder
+    stop vendor.bluetooth-default
+    rm /dev/hvc5
+    symlink /dev/vport8p3 /dev/hvc5
+    start vendor.bluetooth-default
+    stop media
+    start media64
+
+on property:sys.boot_completed=1
+    stop vendor.camera-provider-ranchu
+    stop vendor.camera-provider-ranchu.minigbm
+    stop vendor.camera-provider-2-7-google
+    stop bt_vhci_forwarder
+    stop media
+    start media64
+    setprop service.bootanim.exit 1
+    stop bootanim
