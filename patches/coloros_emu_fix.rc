@@ -13,7 +13,10 @@ on boot
     symlink /dev/vport8p3 /dev/hvc5
     start vendor.bluetooth-default
     stop media
-    start media64
+
+on property:init.svc.mediaextractor=running
+    stop media
+    restart media64
 
 on property:sys.boot_completed=1
     stop vendor.camera-provider-ranchu
@@ -21,6 +24,6 @@ on property:sys.boot_completed=1
     stop vendor.camera-provider-2-7-google
     stop bt_vhci_forwarder
     stop media
-    start media64
+    restart media64
     setprop service.bootanim.exit 1
     stop bootanim
