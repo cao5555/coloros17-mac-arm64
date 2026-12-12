@@ -1,87 +1,87 @@
 # ColorOS 17 on Apple Silicon (macOS ARM64)
 
-在 Apple Silicon Mac（M 系列芯片）上，基于 **Android Emulator（QEMU + macOS HVF + `gfxstream` Metal GPU 硬件加速）** 与 **Android 17 ARM64 底座**，一键构建并流畅运行 **ColorOS 17（`V17.0.0`）** 虚拟机。
+Build and run **ColorOS 17 (`V17.0.0`, Android 17)** smoothly on Apple Silicon Macs (M-series) using **Android Emulator (QEMU + macOS Hypervisor.framework + `gfxstream` Metal GPU acceleration)** with an **Android 17 ARM64 base**.
 
-所有 SDK、JDK、镜像与虚拟磁盘默认**100% 落在项目所在目录**（推荐直接放在外置 APFS 固态硬盘中运行，**零占用内置 SSD**）。
-
----
-
-## 核心特性
-
-- **Apple Silicon Metal GPU 硬件加速**：直通 macOS Metal（`gfxstream` + OpenGL ES / Vulkan），无指令集转译，高帧率流畅渲染。
-- **零侵入内置盘**：通过 `env.sh` 将 `ANDROID_HOME`、`ANDROID_AVD_HOME`、`ANDROID_USER_HOME`、`TMPDIR` 与便携版 OpenJDK 21 全部隔离在项目目录下。
-- **「关于本机」与「系统更新」始终可正常打开**：
-  - 替换 32 位 `mediaextractor` / `mediaserver` 为 64 位原生 ARM64 版本（解决 Apple Silicon 不支持 AArch32 导致的 `MediaPlayer` 卡死与关于本机 ANR）。
-  - 自动启用 `com.oplus.ota`，系统更新页面与关于本机卡片均可秒开。
-  - 发布版保持系统默认处理器识别（不包含硬编码的 `Apple M6` 覆盖）。
-- **稳定无崩溃**：
-  - 注入 `android.hardware.ethernet.xml`，修复 `OplusJPSbTetherManager` 开机空指针导致的 `system_server` 重启循环。
-  - 二进制修补 `QPerformance.jar` 中 17 个高通私有 `native_perf_*` JNI 方法，彻底消除非高通平台的 `UnsatisfiedLinkError`。
-- **蓝牙驱动修复**：自动停用冲突的 `bt_vhci_forwarder` 并将 `/dev/hvc5` 映射到 VirtIO 蓝牙端口 `/dev/vport8p3`，蓝牙开关可正常开启。
-- **壁纸与内置应用补齐**：禁用崩溃的 3D 视频动态壁纸以恢复官方 ColorOS 17 高清静态壁纸；脚本自动通过 CLI 下载并批量安装精简掉的常用内置应用（Via 浏览器、F-Droid、Fossify 计算器/时钟/日历/便签/文件管理/音乐播放器）。
+All SDKs, portable OpenJDK, system images, and virtual disks stay **100% inside the project directory** (recommended on an external APFS SSD — **zero internal SSD usage**).
 
 ---
 
-## 前置环境要求
+## Features
 
-- **设备**：Apple Silicon Mac（M1 / M2 / M3 / M4 / M5 / M6 等 `arm64` 架构）
-- **系统**：macOS（已启用 Hypervisor.framework 与 Metal）
-- **磁盘空间**：建议 **30 GB 以上** 可用空间，强烈推荐使用 **APFS 格式的外置 SSD**（不支持 FAT32；exFAT 不支持稀疏镜像与软链接，不推荐）
-- **依赖工具**：
-  - `Homebrew`（用于安装 `e2fsprogs`）
-  - `e2fsprogs`（提供 `debugfs` 与 `e2fsck`，`build.sh` 会自动检测或通过 `brew install e2fsprogs` 安装）
-  - macOS 自带的 `python3`、`curl`、`unzip`、`tar`
-- **网络**：需能访问 Google SDK 仓库、Adoptium、SourceForge 与 GitHub Releases（如需代理，运行前设置 `export HTTP_PROXY=... HTTPS_PROXY=...` 即可）
+- **Native Apple Silicon Metal GPU Acceleration**: Hardware-accelerated OpenGL ES / Vulkan via `gfxstream` → Metal, running native ARM64 with zero binary translation.
+- **Zero Internal SSD Footprint**: `env.sh` isolates `ANDROID_HOME`, `ANDROID_AVD_HOME`, `ANDROID_USER_HOME`, `TMPDIR`, and portable OpenJDK 21 strictly inside the workspace directory.
+- **Working "About Device" & "Software Update" Pages**:
+  - Replaces 32-bit `mediaextractor` / `mediaserver` with native 64-bit ARM64 binaries (fixes `MediaPlayer` hangs and About Device ANRs on 64-bit-only Apple Silicon).
+  - Automatically enables `com.oplus.ota` so Software Update and About Device always open cleanly.
+  - Release builds keep default processor reporting (no hardcoded custom CPU name override).
+- **Crash-Free Stability**:
+  - Injects `android.hardware.ethernet.xml` to prevent the `OplusJPSbTetherManager` `NullPointerException` bootloop in `system_server`.
+  - Binary-patches all 17 Qualcomm-proprietary `native_perf_*` JNI methods in `QPerformance.jar` into safe Dalvik no-ops, eliminating `UnsatisfiedLinkError` crashes on non-Qualcomm hardware.
+- **Bluetooth Fix**: Stops the conflicting `bt_vhci_forwarder` and maps `/dev/hvc5` to the VirtIO Bluetooth port `/dev/vport8p3`, allowing Bluetooth to toggle on cleanly.
+- **Official Wallpaper & Built-in App Suite**: Disables the crashing 3D live wallpaper to restore the official static ColorOS 17 wallpaper, and automatically downloads & installs essential replacement apps via CLI (Via Browser, F-Droid, and Fossify Calculator / Clock / Calendar / Notes / File Manager / Music Player).
 
 ---
 
-## 实测本机机型
+## Prerequisites
 
-本项目已在以下真实环境中完整跑通并验证通过：
+- **Hardware**: Apple Silicon Mac (M1 / M2 / M3 / M4 / M5 / M6, `arm64`)
+- **OS**: macOS with Hypervisor.framework and Metal
+- **Storage**: **30 GB+ free space** (an external **APFS** SSD is strongly recommended; FAT32 is unsupported and exFAT lacks sparse image / symlink support)
+- **Tools**:
+  - `Homebrew` (used to install `e2fsprogs`)
+  - `e2fsprogs` (`debugfs` and `e2fsck`; `build.sh` auto-detects or installs via `brew install e2fsprogs`)
+  - Built-in macOS `python3`, `curl`, `unzip`, `tar`
+- **Network**: Access to Google Android SDK repository, Adoptium, SourceForge, and GitHub Releases (set `HTTP_PROXY` / `HTTPS_PROXY` if needed)
 
-| 项目 | 配置 |
+---
+
+## Tested Host Machine
+
+Verified end-to-end on the following hardware:
+
+| Component | Specification |
 | :--- | :--- |
-| **测试机型** | Mac mini（`Mac18,5`，Apple M6，12 核 CPU） |
-| **本机内存** | 16 GB 统一内存 |
-| **宿主系统** | macOS 27.3（arm64） |
-| **存储介质** | 外置 APFS SSD（1 TB） |
-| **虚拟分配** | 8 vCPU / 8 GB RAM / 32 GB 虚拟数据盘 / 1080×2400 @ 420 dpi |
+| **Host Model** | Mac mini (`Mac18,5`, Apple M6, 12-core CPU) |
+| **Host RAM** | 16 GB Unified Memory |
+| **Host OS** | macOS 27.3 (`arm64`) |
+| **Storage** | External APFS SSD (1 TB) |
+| **VM Allocation** | 8 vCPUs / 8 GB RAM / 32 GB virtual userdata / 1080×2400 @ 420 dpi |
 
 ---
 
-## 快速开始
+## Quick Start
 
-### 1. 克隆仓库（建议放在外置 APFS 盘目录）
+### 1. Clone the repository (recommended on an external APFS SSD)
 
 ```bash
 git clone https://github.com/cao5555/coloros17-mac-arm64.git
 cd coloros17-mac-arm64
 ```
 
-### 2. 一键下载、打补丁并构建镜像
+### 2. Download, patch, and build the ColorOS 17 image
 
 ```bash
 chmod +x build.sh
 ./build.sh
 ```
 
-`build.sh` 会自动完成：
-1. 下载便携版 OpenJDK 21、Android Command-line Tools、Platform-Tools、Emulator 与 Android 17 ARM64 底座镜像到 `./sdk/` 与 `./tools/`；
-2. 下载 ColorOS 17 GSI（AxisGSI `PLK110`）以及 8 个内置替代应用 APK 到 `./download/`；
-3. 自动注入 `android.hardware.ethernet.xml`、`coloros_emu_fix.rc`、64 位 `mediaextractor`（含 SELinux 标签）、`mediaserver64` 软链，并对 `QPerformance.jar` 进行字节码修补；
-4. 重新封装禁用校验的 `vbmeta` + 扩容版 GPT `super` 动态分区镜像，并生成 AVD 配置。
+`build.sh` automatically:
+1. Downloads portable OpenJDK 21, Android Command-line Tools, Platform-Tools, Android Emulator, and the Android 17 ARM64 base image into `./sdk/` and `./tools/`.
+2. Downloads the ColorOS 17 GSI (AxisGSI `PLK110`) and 8 built-in replacement APKs into `./download/`.
+3. Applies persistent patches (`android.hardware.ethernet.xml`, `coloros_emu_fix.rc`, 64-bit `mediaextractor` with SELinux context, `mediaserver64` symlink, and binary-patched `QPerformance.jar`).
+4. Repacks a disabled-AVB `vbmeta` and expanded GPT `super` dynamic partition image, and generates the AVD configuration.
 
-> 提示：如果只想构建系统镜像、跳过内置 APK 下载，可使用 `SKIP_APPS=1 ./build.sh`。
+> Tip: Set `SKIP_APPS=1 ./build.sh` to skip downloading the built-in replacement APKs.
 
-### 3. 启动 ColorOS 17 虚拟机
+### 3. Launch the ColorOS 17 VM
 
 ```bash
 ./start_coloros17.sh
 ```
 
-### 4. 首次开机初始化（恢复壁纸 + 启用系统更新 + 批量安装内置应用）
+### 4. First-boot setup (restore wallpaper, enable OTA, install built-in APKs)
 
-等待虚拟机进入锁屏/桌面后，在另一个终端窗口执行一次：
+Once ColorOS 17 boots to the lock screen / home screen, run in a second terminal:
 
 ```bash
 ./post_boot_setup.sh
@@ -89,33 +89,33 @@ chmod +x build.sh
 
 ---
 
-## 技术原理与补丁一览
+## Architecture & Files
 
-| 文件 | 作用 |
+| File | Description |
 | :--- | :--- |
-| [build.sh](build.sh) | 全自动下载依赖、拆包修补、生成 GPT `super` 与 AVD 的主入口脚本 |
-| [env.sh](env.sh) | 将全部 Android SDK / AVD / JDK / 临时目录锁死在当前目录（外置盘友好） |
-| [build_coloros17_img.py](build_coloros17_img.py) | 纯 Python 生成禁用 AVB 校验的 `vbmeta` 与包含 `system` + `system_dlkm` + `vendor` 的 GPT `super` 镜像 |
-| [patch_qperformance_dex.py](patch_qperformance_dex.py) | 纯 Python 二进制修补 `QPerformance.jar` 的 DEX 字节码，将 17 个 `native_perf_*` 转为安全空实现 |
-| [patches/android.hardware.ethernet.xml](patches/android.hardware.ethernet.xml) | 声明以太网特性，修复 `OplusJPSbTetherManager` 空指针崩溃 |
-| [patches/coloros_emu_fix.rc](patches/coloros_emu_fix.rc) | 开机自动修复蓝牙串口、拉起 64 位 `media64`、停用无效相机 HAL 与实时模糊 |
-| [start_coloros17.sh](start_coloros17.sh) | 启动外置盘 ColorOS 17 虚拟机（HVF + Metal + `-no-boot-anim`） |
-| [post_boot_setup.sh](post_boot_setup.sh) | 首次开机后恢复官方静态壁纸、启用 `com.oplus.ota`、调优流畅度并安装内置 APK |
+| [build.sh](build.sh) | End-to-end CLI downloader, image patcher, super builder, and AVD configurator |
+| [env.sh](env.sh) | Isolates Android SDK, AVD, portable JDK, and temp directories inside the workspace |
+| [build_coloros17_img.py](build_coloros17_img.py) | Pure-Python builder for disabled `vbmeta` and GPT `super` (`system` + `system_dlkm` + `vendor`) |
+| [patch_qperformance_dex.py](patch_qperformance_dex.py) | Pure-Python DEX binary patcher replacing 17 `native_perf_*` JNI methods with safe no-ops |
+| [patches/android.hardware.ethernet.xml](patches/android.hardware.ethernet.xml) | Declares Ethernet feature to fix the `OplusJPSbTetherManager` boot crash |
+| [patches/coloros_emu_fix.rc](patches/coloros_emu_fix.rc) | Init script fixing Bluetooth UART, 64-bit `media64`, broken camera HAL spam, and blurs |
+| [start_coloros17.sh](start_coloros17.sh) | Launches the ColorOS 17 AVD with HVF + Metal `gfxstream` and `-no-boot-anim` |
+| [post_boot_setup.sh](post_boot_setup.sh) | Post-boot script restoring static wallpaper, enabling `com.oplus.ota`, and installing APKs |
 
 ---
 
-## 已知限制
+## Known Limitations
 
-- **相机与麦克风**：默认禁用（`hw.camera.*=none`、`hw.audioInput=no`）。
-- **物理蓝牙设备**：目前驱动的是模拟器虚拟蓝牙控制器（RootCanal），蓝牙开关与协议栈均可正常开启；受 macOS 限制无法直接独占透传 Mac 内置蓝牙芯片，如需连接真实物理蓝牙耳机/手柄需外接 USB 蓝牙适配器做 QEMU USB 直通。
-- **强风控应用**：部分依赖硬件级 TEE / StrongBox 或严格反作弊检测的金融/大型手游可能提示环境异常。
+- **Camera & Microphone**: Disabled by default (`hw.camera.*=none`, `hw.audioInput=no`).
+- **Physical Bluetooth Peripherals**: Uses Android Emulator's virtual RootCanal Bluetooth controller (Bluetooth toggle, stack, and app permissions work). macOS does not allow exclusive passthrough of the built-in Apple Bluetooth chip; connecting physical Bluetooth devices requires an external USB Bluetooth dongle with QEMU USB passthrough.
+- **Strict Integrity / Anti-Cheat Apps**: Banking apps or games requiring hardware-backed TEE / StrongBox attestation or strict emulator detection may refuse to run.
 
 ---
 
-## 致谢与声明
+## Credits & Disclaimer
 
-- ColorOS 17 GSI 移植镜像来自开源社区 **Axis GSI Updates**，仅用于学习与技术研究。
-- 本项目与 OPPO / OnePlus / Google 无官方关联。
+- ColorOS 17 GSI image is sourced from the community **Axis GSI Updates** project, for educational and research purposes only.
+- Not affiliated with OPPO, OnePlus, or Google.
 
 ---
 
